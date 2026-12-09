@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Table Ledger — Split-Bill &amp; Tip Workbench</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="square" stroke-linejoin="miter">
+            <rect x="4" y="3" width="16" height="18" rx="1"></rect>
+            <line x1="8" y1="8" x2="16" y2="8"></line>
+            <line x1="8" y1="12" x2="16" y2="12"></line>
+            <line x1="8" y1="16" x2="13" y2="16"></line>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <h1 class="app-title">Table Ledger</h1>
+          <p class="app-subtitle">Split checks, calculate tax and tip, and balance every cent.</p>
+        </div>
+      </div>
+
+      <nav class="preset-bar" aria-label="Sample bill scenarios">
+        <span class="preset-bar-label">Scenarios</span>
+        <div class="preset-group">
+          <button type="button" class="btn btn-preset" data-preset="cafe">Cafe Lunch (2)</button>
+          <button type="button" class="btn btn-preset" data-preset="dinner">Group Dinner (4)</button>
+          <button type="button" class="btn btn-preset" data-preset="takeout">Takeout Split (3)</button>
+        </div>
+        <button type="button" class="btn btn-ghost" id="btn-reset">
+          <svg class="btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <polyline points="3 3 3 8 8 8"></polyline>
+          </svg>
+          <span>Reset</span>
+        </button>
+      </nav>
+    </header>
+
+    <main class="workbench">
+      <section class="panel panel-inputs" aria-labelledby="inputs-heading">
+        <div class="panel-header">
+          <h2 class="panel-title" id="inputs-heading">Check Details</h2>
+        </div>
+
+        <div class="field-row field-row-meta">
+          <div class="field-group field-group-grow">
+            <label class="field-label" for="bill-title">Bill Title</label>
+            <input
+              id="bill-title"
+              class="field-input"
+              type="text"
+              maxlength="60"
+              placeholder="Friday dinner at Osteria"
+              autocomplete="off"
+            >
+          </div>
+          <div class="field-group field-group-currency">
+            <label class="field-label" for="currency-select">Currency</label>
+            <select id="currency-select" class="field-select">
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="GBP">GBP (£)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="control-block">
+          <span class="field-label" id="split-mode-label">Split Method</span>
+          <div class="segmented-control" role="tablist" aria-labelledby="split-mode-label">
+            <button
+              type="button"
+              id="mode-equal"
+              class="segmented-btn"
+              data-mode="equal"
+              role="tab"
+              aria-selected="true"
+              aria-controls="equal-section"
+            >Equal Split</button>
+            <button
+              type="button"
+              id="mode-itemized"
+              class="segmented-btn"
+              data-mode="itemized"
+              role="tab"
+              aria-selected="false"
+              aria-controls="itemized-section"
+            >Itemized Split</button>
+          </div>
+        </div>
+
+        <div id="equal-section" class="mode-panel" role="tabpanel" aria-labelledby="mode-equal">
+          <div class="field-group">
+            <label class="field-label" for="subtotal-input">Bill Subtotal (Before Tax &amp; Tip)</label>
+            <div class="input-affix-wrap">
+              <span class="input-prefix" data-currency-symbol aria-hidden="true">$</span>
+              <input
+                id="subtotal-input"
+                class="field-input mono-input has-prefix"
+                type="text"
+                inputmode="decimal"
+                placeholder="0.00"
+                autocomplete="off"
+              >
+            </div>
+            <p id="subtotal-error" class="field-error" role="alert" hidden></p>
+          </div>
+        </div>
+
+        <div id="itemized-section" class="mode-panel" role="tabpanel" aria-labelledby="mode-itemized" hidden>
+          <div class="itemized-toolbar">
+            <div class="itemized-readout-wrap">
+              <span class="itemized-readout-label">Items Subtotal</span>
+              <strong id="itemized-subtotal-readout" class="itemized-readout-value">$0.00</strong>
+            </div>
+            <button type="button" id="btn-add-item" class="btn btn-secondary">
+              <svg class="btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+              <span>Add Item</span>
+            </button>
+          </div>
+          <div id="items-list" class="items-list"></div>
+        </div>
+
+        <hr class="section-rule">
+
+        <div class="control-block">
+          <div class="control-header-row">
+            <label class="field-label" for="tax-input">Tax</label>
+            <div class="segmented-control segmented-compact" role="group" aria-label="Tax calculation mode">
+              <button
+                type="button"
+                id="tax-mode-percent"
+                class="segmented-btn"
+                data-tax-mode="percent"
+                aria-pressed="true"
+              >% Rate</button>
+              <button
+                type="button"
+                id="tax-mode-fixed"
+                class="segmented-btn"
+                data-tax-mode="fixed"
+                aria-pressed="false"
+              >Fixed</button>
+            </div>
+          </div>
+          <div class="input-affix-wrap">
+            <input
+              id="tax-input"
+              class="field-input mono-input"
+              type="text"
+              inputmode="decimal"
+              value="8.5"
+              placeholder="0"
+              autocomplete="off"
+            >
+          </div>
+          <p id="tax-error" class="field-error" role="alert" hidden></p>
+        </div>
+
+        <div class="control-block">
+          <div class="control-header-row">
+            <label class="field-label" for="tip-input">Tip</label>
+            <div class="segmented-control segmented-compact" role="group" aria-label="Tip calculation basis">
+              <button
+                type="button"
+                id="tip-basis-pre"
+                class="segmented-btn"
+                data-tip-basis="pre"
+                aria-pressed="true"
+              >Pre-Tax</button>
+              <button
+                type="button"
+                id="tip-basis-post"
+                class="segmented-btn"
+                data-tip-basis="post"
+                aria-pressed="false"
+              >Post-Tax</button>
+            </div>
+          </div>
+
+          <div class="tip-presets-grid" role="group" aria-label="Tip percentage presets">
+            <button type="button" class="tip-preset-btn" data-tip-preset="0" aria-pressed="false">0%</button>
+            <button type="button" class="tip-preset-btn" data-tip-preset="15" aria-pressed="false">15%</button>
+            <button type="button" class="tip-preset-btn" data-tip-preset="18" aria-pressed="true">18%</button>
+            <button type="button" class="tip-preset-btn" data-tip-preset="20" aria-pressed="false">20%</button>
+            <button type="button" class="tip-preset-btn" data-tip-preset="25" aria-pressed="false">25%</button>
+            <button type="button" id="tip-preset-custom" class="tip-preset-btn" data-tip-preset="custom" aria-pressed="false">Custom</button>
+          </div>
+
+          <div class="input-affix-wrap">
+            <input
+              id="tip-input"
+              class="field-input mono-input has-suffix"
+              type="text"
+              inputmode="decimal"
+              value="18"
+              placeholder="0"
+              autocomplete="off"
+            >
+            <span class="input-suffix" aria-hidden="true">%</span>
+          </div>
+          <p id="tip-error" class="field-error" role="alert" hidden></p>
+        </div>
+
+        <hr class="section-rule">
+
+        <div class="control-block">
+          <div class="control-header-row">
+            <label class="field-label" for="diner-count-input">Diners (1–20)</label>
+            <div class="stepper-control">
+              <button type="button" id="btn-diner-dec" class="stepper-btn" aria-label="Decrease diner count">−</button>
+              <input
+                id="diner-count-input"
+                class="stepper-input mono-input"
+                type="text"
+                inputmode="numeric"
+                value="2"
+                autocomplete="off"
+              >
+              <button type="button" id="btn-diner-inc" class="stepper-btn" aria-label="Increase diner count">+</button>
+            </div>
+          </div>
+          <p id="diner-count-error" class="field-error" role="alert" hidden></p>
+          <div id="diners-list" class="diners-list"></div>
+        </div>
+
+        <div class="control-block">
+          <span class="field-label" id="rounding-label">Per-Diner Rounding</span>
+          <div class="segmented-control" role="group" aria-labelledby="rounding-label">
+            <button
+              type="button"
+              id="round-exact"
+              class="segmented-btn"
+              data-rounding="exact"
+              aria-pressed="true"
+            >Exact</button>
+            <button
+              type="button"
+              id="round-half"
+              class="segmented-btn"
+              data-rounding="nearest_50"
+              aria-pressed="false"
+            >Nearest 0.50</button>
+            <button
+              type="button"
+              id="round-up"
+              class="segmented-btn"
+              data-rounding="up_100"
+              aria-pressed="false"
+            >Round Up 1.00</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel panel-ledger" aria-labelledby="ledger-heading">
+        <div class="panel-header ledger-header">
+          <div>
+            <h2 class="panel-title" id="ledger-heading">Live Ledger</h2>
+            <p class="ledger-caption">Balanced to the cent across all diners</p>
+          </div>
+        </div>
+
+        <div id="validation-banner" class="validation-banner" role="alert" hidden></div>
+
+        <div class="grand-total-card">
+          <div class="grand-total-main">
+            <span class="grand-total-label">Grand Total</span>
+            <output id="summary-grand-total" class="grand-total-value">$0.00</output>
+          </div>
+          <div class="grand-total-avg">
+            <span class="grand-total-avg-label">Per-Person Avg</span>
+            <span id="summary-per-person" class="grand-total-avg-value">$0.00</span>
+          </div>
+        </div>
+
+        <dl class="summary-ledger">
+          <div class="summary-row">
+            <dt class="summary-term">Subtotal</dt>
+            <dd id="summary-subtotal" class="summary-val">$0.00</dd>
+          </div>
+          <div class="summary-row">
+            <dt class="summary-term">Tax</dt>
+            <dd id="summary-tax" class="summary-val">$0.00</dd>
+          </div>
+          <div class="summary-row">
+            <dt class="summary-term">
+              <span>Tip</span>
+              <span id="summary-tip-effective" class="summary-subnote">(0.00% of subtotal)</span>
+            </dt>
+            <dd id="summary-tip" class="summary-val">$0.00</dd>
+          </div>
+          <div id="summary-rounding-row" class="summary-row summary-row-rounding" hidden>
+            <dt class="summary-term">
+              <span>Collected Total</span>
+              <span id="summary-rounding-delta" class="summary-delta-note">$0.00</span>
+            </dt>
+            <dd id="summary-collected-total" class="summary-val">$0.00</dd>
+          </div>
+        </dl>
+
+        <div class="breakdown-section">
+          <h3 class="breakdown-heading">Per-Diner Breakdown</h3>
+          <div id="diner-breakdown" class="diner-breakdown"></div>
+        </div>
+
+        <div class="action-bar">
+          <button type="button" id="btn-save-split" class="btn btn-primary" disabled>
+            <svg class="btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+              <polyline points="17 21 17 13 7 13 7 21"></polyline>
+              <polyline points="7 3 7 8 15 8"></polyline>
+            </svg>
+            <span>Save Split</span>
+          </button>
+          <button type="button" id="btn-copy-summary" class="btn btn-secondary">
+            <svg class="btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="1"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span>Copy Summary</span>
+          </button>
+          <button type="button" id="btn-print" class="btn btn-ghost">
+            <svg class="btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+              <polyline points="6 9 6 2 18 2 18 9"></polyline>
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+              <rect x="6" y="14" width="12" height="8"></rect>
+            </svg>
+            <span>Print</span>
+          </button>
+        </div>
+        <p id="action-status" class="action-status" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <section class="panel panel-saved" aria-labelledby="saved-heading">
+      <div class="saved-header">
+        <div class="saved-title-group">
+          <h2 class="panel-title" id="saved-heading">Saved Ledger</h2>
+          <span id="saved-count" class="saved-count-badge">0 saved</span>
+        </div>
+        <button type="button" id="btn-clear-saved" class="btn btn-danger-ghost" hidden>Clear All</button>
+      </div>
+      <p id="saved-empty" class="saved-empty">
+        No saved splits yet. Enter a bill above and select Save Split to store a snapshot locally.
+      </p>
+      <div id="saved-list" class="saved-list"></div>
+    </section>
+  </div>
+</body>
+</html>
